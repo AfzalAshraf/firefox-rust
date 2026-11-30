@@ -72,6 +72,7 @@
 #include "mozilla/net/SFVService.h"
 #include "mozilla/net/TRRService.h"
 #include "mozilla/net/URLPatternGlue.h"
+#include "mozilla/net/rust_shields_ffi.h"
 #include "mozilla/net/urlpattern_glue.h"
 #include "netCore.h"
 #include "nsCOMPtr.h"
@@ -7069,6 +7070,31 @@ nsresult nsHttpChannel::AsyncProcessRedirection(uint32_t redirectType) {
           glean::contentblocking::query_stripping_param_count
               .AccumulateSingleSample(numStripped);
         }
+
+        if (StaticPrefs::privacy_rust_shields_enabled() &&
+            StaticPrefs::privacy_rust_shields_strip_query_params() &&
+            mRedirectURI) {
+          nsAutoCString redirSpec;
+          if (NS_SUCCEEDED(mRedirectURI->GetSpec(redirSpec)) &&
+              !redirSpec.IsEmpty()) {
+            uint32_t rustStrippedCount = 0;
+            char* rustStripped = shields_ffi::rust_shields_strip_query_params(
+                reinterpret_cast<const uint8_t*>(redirSpec.get()),
+                redirSpec.Length(), &rustStrippedCount);
+            if (rustStripped) {
+              nsCOMPtr<nsIURI> rustStrippedURI;
+              if (NS_SUCCEEDED(NS_NewURI(getter_AddRefs(rustStrippedURI),
+                                         nsDependentCString(rustStripped))) &&
+                  rustStrippedURI) {
+                if (!mUnstrippedRedirectURI) {
+                  mUnstrippedRedirectURI = mRedirectURI;
+                }
+                mRedirectURI = rustStrippedURI;
+              }
+              shields_ffi::rust_shields_free_string(rustStripped);
+            }
+          }
+        }
       }
     }
   }
@@ -8033,6 +8059,81 @@ void nsHttpChannel::AsyncOpenFinal(TimeStamp aTimeStamp) {
   // Remember we have Authorization header set here.  We need to check on it
   // just once and early, AsyncOpen is the best place.
   StoreCustomAuthHeader(mRequestHead.HasHeader(nsHttp::Authorization));
+
+  // Built-in Rust Shields ad/tracker blocking on parent HTTP(S) channels.
+  if (StaticPrefs::privacy_rust_shields_enabled() && mURI && mLoadInfo &&
+      (mURI->SchemeIs("http") || mURI->SchemeIs("https")) &&
+      !ChannelClassifierUtils::IsAllowListed(this)) {
+    nsAutoCString uriSpec;
+    if (NS_SUCCEEDED(mURI->GetSpec(uriSpec)) && !uriSpec.IsEmpty()) {
+      nsAutoCString sourceSpec;
+      nsIPrincipal* ctxPrincipal = mLoadInfo->GetLoadingPrincipal();
+      if (!ctxPrincipal) {
+        ctxPrincipal = mLoadInfo->GetTriggeringPrincipal();
+      }
+      if (ctxPrincipal && !ctxPrincipal->IsSystemPrincipal()) {
+        (void)ctxPrincipal->GetAsciiSpec(sourceSpec);
+      }
+
+      shields_ffi::RustShieldsResourceType resType =
+          shields_ffi::RustShieldsResourceType::Other;
+      switch (mLoadInfo->GetExternalContentPolicyType()) {
+        case ExtContentPolicy::TYPE_SCRIPT:
+          resType = shields_ffi::RustShieldsResourceType::Script;
+          break;
+        case ExtContentPolicy::TYPE_IMAGE:
+        case ExtContentPolicy::TYPE_IMAGESET:
+          resType = shields_ffi::RustShieldsResourceType::Image;
+          break;
+        case ExtContentPolicy::TYPE_STYLESHEET:
+          resType = shields_ffi::RustShieldsResourceType::Stylesheet;
+          break;
+        case ExtContentPolicy::TYPE_XMLHTTPREQUEST:
+        case ExtContentPolicy::TYPE_FETCH:
+          resType = shields_ffi::RustShieldsResourceType::XmlHttpRequest;
+          break;
+        case ExtContentPolicy::TYPE_SUBDOCUMENT:
+          resType = shields_ffi::RustShieldsResourceType::Subdocument;
+          break;
+        case ExtContentPolicy::TYPE_DOCUMENT:
+          resType = shields_ffi::RustShieldsResourceType::Document;
+          break;
+        case ExtContentPolicy::TYPE_MEDIA:
+          resType = shields_ffi::RustShieldsResourceType::Media;
+          break;
+        case ExtContentPolicy::TYPE_FONT:
+          resType = shields_ffi::RustShieldsResourceType::Font;
+          break;
+        case ExtContentPolicy::TYPE_PING:
+        case ExtContentPolicy::TYPE_BEACON:
+          resType = shields_ffi::RustShieldsResourceType::Ping;
+          break;
+        case ExtContentPolicy::TYPE_WEBSOCKET:
+          resType = shields_ffi::RustShieldsResourceType::WebSocket;
+          break;
+        default:
+          break;
+      }
+
+      bool isThirdParty = mLoadInfo->GetIsInThirdPartyContext();
+      shields_ffi::RustShieldsDecision decision =
+          shields_ffi::rust_shields_should_block(
+              reinterpret_cast<const uint8_t*>(uriSpec.get()), uriSpec.Length(),
+              sourceSpec.IsEmpty()
+                  ? nullptr
+                  : reinterpret_cast<const uint8_t*>(sourceSpec.get()),
+              sourceSpec.Length(), isThirdParty, resType);
+
+      if (decision != shields_ffi::RustShieldsDecision::Allow) {
+        (void)ChannelClassifierUtils::SetBlockedContent(
+            this, NS_ERROR_TRACKING_URI, "rust-shields"_ns, "rust-shields"_ns,
+            ""_ns);
+        CloseCacheEntry(false);
+        (void)AsyncAbort(NS_ERROR_TRACKING_URI);
+        return;
+      }
+    }
+  }
 
   bool willCallback = false;
   // We are about to do an async lookup to check if the URI is a tracker. If

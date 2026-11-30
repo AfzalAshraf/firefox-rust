@@ -59,9 +59,12 @@ static nsresult InitContext(vpx_codec_ctx_t* aCtx, const VideoInfo& aInfo,
     dx = vpx_codec_vp8_dx();
   } else if (aCodec == VPXDecoder::Codec::VP9) {
     dx = vpx_codec_vp9_dx();
-    if (aInfo.mDisplay.width >= 2048) {
+    const int32_t width = std::max(aInfo.mDisplay.width, aInfo.mImage.width);
+    if (width >= 4096) {
+      decode_threads = 16;
+    } else if (width >= 2048) {
       decode_threads = 8;
-    } else if (aInfo.mDisplay.width >= 1024) {
+    } else if (width >= 1024) {
       decode_threads = 4;
     }
   }

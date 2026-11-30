@@ -1,0 +1,15 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+if CONFIG["COMPILE_ENVIRONMENT"]:
+    # Generate C++ header from Rust FFI using cbindgen
+    CbindgenHeader(
+        "rust_shields_ffi.h",
+        inputs=["/netwerk/rust_shields"],
+    )
+
+    # Export the generated header
+    EXPORTS.mozilla.net += [
+        "!rust_shields_ffi.h",
+    ]

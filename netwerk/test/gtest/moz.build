@@ -38,6 +38,7 @@ UNIFIED_SOURCES += [
     "TestPollableEvent.cpp",
     "TestProtocolProxyService.cpp",
     "TestReadStreamToString.cpp",
+    "TestRustShields.cpp",
     "TestSanitizedSpec.cpp",
     "TestServerTimingHeader.cpp",
     "TestSFV.cpp",

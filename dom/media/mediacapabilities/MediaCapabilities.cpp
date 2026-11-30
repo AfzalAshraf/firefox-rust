@@ -999,8 +999,8 @@ void MediaCapabilities::CreateMediaCapabilitiesDecodingInfo(
 }
 
 static MediaCapabilitiesDecodingInfo CreateVideoDecodingInfo(
-    const gfx::IntSize& aResolution, const bool aShouldResistFingerprinting,
-    const bool aHardwareAccelerated) {
+    const gfx::IntSize& aResolution, const float aFrameRate,
+    const bool aShouldResistFingerprinting, const bool aHardwareAccelerated) {
   MediaCapabilitiesDecodingInfo info;
   info.mSupported = true;
   info.mSmooth = true;
@@ -1015,6 +1015,14 @@ static MediaCapabilitiesDecodingInfo CreateVideoDecodingInfo(
                                       CheckedInt<uint32_t>(aResolution.height);
   const bool lowResolution =
       pixels.isValid() && pixels.value() <= kLowResolutionPixelCount;
+  // Above 4K (e.g., 7680x4320 8K), software-only decoding requires substantial
+  // multi-core throughput to avoid frame drops at high framerates.
+  constexpr uint32_t k4KPixelLimit = 4096u * 2160u;
+  if (!aHardwareAccelerated && pixels.isValid() &&
+      pixels.value() > k4KPixelLimit) {
+    const size_t procs = GetNumberOfProcessors();
+    info.mSmooth = aFrameRate > 30.0f ? procs >= 16 : procs >= 8;
+  }
   info.mPowerEfficient = aHardwareAccelerated || lowResolution;
   return info;
 }
@@ -1446,7 +1454,7 @@ MediaCapabilities::CheckVideoDecodingInfo(
 
         return supportsPromise->Then(
             GetCurrentSerialEventTarget(), __func__,
-            [type, resolution, shouldResistFingerprinting,
+            [type, resolution, frameRate, shouldResistFingerprinting,
              checkDecoderInstance](
                 PDMSupportsDecoderPromise::ResolveOrRejectValue&&
                     aValue) mutable -> RefPtr<CapabilitiesPromise> {
@@ -1472,7 +1480,7 @@ MediaCapabilities::CheckVideoDecodingInfo(
               bool hwAccel =
                   support.contains(media::DecodeSupport::HardwareDecode);
               return CapabilitiesPromise::CreateAndResolve(
-                  CreateVideoDecodingInfo(resolution,
+                  CreateVideoDecodingInfo(resolution, frameRate,
                                           shouldResistFingerprinting, hwAccel),
                   __func__);
             });

@@ -34,6 +34,7 @@ constexpr const char* kInvalidatingPrefs_CrossPlatform[] = {
     "media.allow-audio-non-utility",
     "media.prefer-non-ffvpx",
     "media.ffvpx-hw.enabled",
+    "media.rust-zero-copy-vdec.enabled",
     "media.av1.enabled",
     "media.hevc.enabled",
     "media.gmp.decoder.enabled",

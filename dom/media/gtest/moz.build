@@ -87,6 +87,7 @@ UNIFIED_SOURCES += [
     "TestQuantizableBuffer.cpp",
     "TestRemoteImageHolder.cpp",
     "TestRust.cpp",
+    "TestRustZeroCopyVdec.cpp",
     "TestSimpleMap.cpp",
     "TestTelemetryProbesReporter.cpp",
     "TestTimeUnit.cpp",

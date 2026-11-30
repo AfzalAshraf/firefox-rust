@@ -37,6 +37,8 @@ gkrust_utils = { path = "../../../../xpcom/rust/gkrust_utils" }
 gecko_logger = { path = "../../../../xpcom/rust/gecko_logger" }
 gecko_tracing = { path = "../../../../xpcom/rust/gecko_tracing" }
 rsdparsa_capi = { path = "../../../../dom/media/webrtc/sdp/rsdparsa_capi" }
+rust_shields = { path = "../../../../netwerk/rust_shields" }
+zero_copy_vdec = { path = "../../../../media/zero_copy_vdec" }
 # We have these to enforce common feature sets for said crates.
 log = {version = "0.4", features = ["release_max_level_info"]}
 cose-c = { version = "0.1.5" }

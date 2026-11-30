@@ -98,3 +98,61 @@ TEST(TestMediaCapabilities, RFPSuppressesPowerEfficient)
   ASSERT_TRUE(result.isOk());
   EXPECT_FALSE(result.unwrap().mPowerEfficient);
 }
+
+TEST(TestMediaCapabilities, EightKHardwareSmoothAndPowerEfficient)
+{
+  RefPtr<MockDecoderModule> pdm = new MockDecoderModule();
+  ON_CALL(*pdm, CreateVideoDecoder)
+      .WillByDefault([](const CreateDecoderParams& aParams) {
+        RefPtr<MediaDataDecoder> decoder = new HardwareCapableMockDecoder(
+            aParams, HardwareAcceleration::Hardware);
+        return decoder.forget();
+      });
+  PDMFactory::AutoForcePDM autoForcePDM(pdm);
+
+  RefPtr<TaskQueue> taskQueue =
+      TaskQueue::Create(GetMediaThreadPool(MediaThreadType::SUPERVISOR),
+                        "TestCheckVideoDecodingInfo8KHW");
+
+  auto config = std::make_unique<VideoInfo>(7680, 4320);
+  config->mMimeType = "video/vp9"_ns;
+  VPXDecoder::GetVPCCBox(config->mExtraData, VPXDecoder::VPXStreamInfo());
+
+  auto promise = MediaCapabilities::CheckVideoDecodingInfo(
+      taskQueue, nullptr, 60.0f, /* aShouldResistFingerprinting */ false,
+      std::move(config));
+
+  auto result = WaitFor(promise);
+  ASSERT_TRUE(result.isOk());
+  EXPECT_TRUE(result.unwrap().mSmooth);
+  EXPECT_TRUE(result.unwrap().mPowerEfficient);
+}
+
+TEST(TestMediaCapabilities, EightKSoftware60FpsSmoothnessMatchesCPU)
+{
+  RefPtr<MockDecoderModule> pdm = new MockDecoderModule();
+  ON_CALL(*pdm, CreateVideoDecoder)
+      .WillByDefault([](const CreateDecoderParams& aParams) {
+        RefPtr<MediaDataDecoder> decoder = new HardwareCapableMockDecoder(
+            aParams, HardwareAcceleration::Software);
+        return decoder.forget();
+      });
+  PDMFactory::AutoForcePDM autoForcePDM(pdm);
+
+  RefPtr<TaskQueue> taskQueue =
+      TaskQueue::Create(GetMediaThreadPool(MediaThreadType::SUPERVISOR),
+                        "TestCheckVideoDecodingInfo8KSW");
+
+  auto config = std::make_unique<VideoInfo>(7680, 4320);
+  config->mMimeType = "video/vp9"_ns;
+  VPXDecoder::GetVPCCBox(config->mExtraData, VPXDecoder::VPXStreamInfo());
+
+  auto promise = MediaCapabilities::CheckVideoDecodingInfo(
+      taskQueue, nullptr, 60.0f, /* aShouldResistFingerprinting */ false,
+      std::move(config));
+
+  auto result = WaitFor(promise);
+  ASSERT_TRUE(result.isOk());
+  EXPECT_FALSE(result.unwrap().mPowerEfficient);
+  EXPECT_EQ(result.unwrap().mSmooth, GetNumberOfProcessors() >= 16);
+}

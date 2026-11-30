@@ -5205,7 +5205,7 @@
 # (some Firefox functionality requests, like OCSP will not be affected)
 - name: dom.security.https_only_mode
   type: RelaxedAtomicBool
-  value: false
+  value: true
   mirror: always
 
 # If true, all content requests in Private Browsing Mode will get
@@ -12843,6 +12843,17 @@
   value: @IS_NIGHTLY_BUILD@
   mirror: always
 
+# MSE video source-buffer eviction threshold in bytes (512 MiB on 64-bit desktop
+# to comfortably hold 8K60 VP9/AV1 segments without eviction thrashing).
+- name: media.mediasource.eviction_threshold.video
+  type: uint32_t
+#if defined(HAVE_64BIT_BUILD) && !defined(ANDROID)
+  value: 536870912
+#else
+  value: 157286400
+#endif
+  mirror: always
+
 # true for talos tests so that VideoSink passes on the most recently decoded
 # frame to exercise the compositor even when the frame is out of date because
 # the decoder is stressed.
@@ -13895,7 +13906,7 @@
 # decoding is fast, so a small queue size is used to lower frame latency.
 - name: media.video-queue.hw-accel-size
   type: RelaxedAtomicInt32
-  value: 3
+  value: 4
   mirror: always
 
 # The target number of decoded video frames to maintain in
@@ -14024,6 +14035,13 @@
   type: bool
   value: true
   mirror: always
+
+# Rust zero-copy hardware video decoder for high-resolution VP9/AV1 playback.
+- name: media.rust-zero-copy-vdec.enabled
+  type: RelaxedAtomicBool
+  value: true
+  mirror: always
+  rust: true
 
 # Media Seamless Looping
 - name: media.seamless-looping
@@ -18566,7 +18584,7 @@
 # Enforce tracking protection in all modes.
 - name: privacy.trackingprotection.enabled
   type: bool
-  value: false
+  value: true
   mirror: always
 
 # Enforce tracking protection in Private Browsing mode.
@@ -18584,25 +18602,25 @@
 # Block harmful addon URLs.
 - name: privacy.trackingprotection.harmfuladdon.enabled
   type: bool
-  value: false
+  value: true
   mirror: always
 
 # Block 3rd party fingerprinting resources.
 - name: privacy.trackingprotection.fingerprinting.enabled
   type: bool
-  value: false
+  value: true
   mirror: always
 
 # Block 3rd party cryptomining resources.
 - name: privacy.trackingprotection.cryptomining.enabled
   type: bool
-  value: false
+  value: true
   mirror: always
 
 # Block 3rd party socialtracking resources.
 - name: privacy.trackingprotection.socialtracking.enabled
   type: bool
-  value: false
+  value: true
   mirror: always
 
 # Consider socialtracking annotation as trackers (see ETP).
@@ -18614,7 +18632,7 @@
 # Block 3rd party emailtracking resources in all mode.
 - name: privacy.trackingprotection.emailtracking.enabled
   type: bool
-  value: false
+  value: true
   mirror: always
 
 # Block 3rd party emailtracking resources in Private Browsing mode.
@@ -18626,7 +18644,7 @@
 # Collecting 3rd party emailtracking telemetry.
 - name: privacy.trackingprotection.emailtracking.data_collection.enabled
   type: bool
-  value: true
+  value: false
   mirror: always
 
 - name: privacy.trackingprotection.testing.report_blocked_node
@@ -18822,20 +18840,20 @@
 
 # Potentially send "global privacy control" HTTP header and set navigator
 # property accordingly. Communicates user's desire to opt-out/in of
-# websites or services selling or sharing the user's information, false by
+# websites or services selling or sharing the user's information, enabled by
 # default.
 # true - Send the header with a value of 1 to indicate opting-out
 # false - Do not send header to indicate opting-in
 - name: privacy.globalprivacycontrol.enabled
   type: RelaxedAtomicBool
-  value: false
+  value: true
   mirror: always
 
 # Controls whether or not GPC signals are sent in private browsing mode.
 # This can be overridden by `privacy.globalprivacycontrol.enabled` as true.
 - name: privacy.globalprivacycontrol.pbmode.enabled
   type: RelaxedAtomicBool
-  value: false
+  value: true
   mirror: always
 
 # Lower the priority of network loads for resources on the tracking protection
@@ -18891,7 +18909,7 @@
 # designed to minimize breakage while maximizing protection.
 - name: privacy.fingerprintingProtection
   type: RelaxedAtomicBool
-  value: false
+  value: true
   mirror: always
   do_not_use_directly: true
 
@@ -19144,15 +19162,37 @@
 # tracking.
 - name: privacy.query_stripping.enabled
   type: RelaxedAtomicBool
-  value: false
+  value: true
   mirror: always
 
 # Same as the pref above, but controls query stripping for private browsing
 # mode.
 - name: privacy.query_stripping.enabled.pbmode
   type: RelaxedAtomicBool
-  value: false
+  value: true
   mirror: always
+
+# Enable the built-in open-source Rust Shields ad/tracker blocking engine.
+- name: privacy.rust-shields.enabled
+  type: RelaxedAtomicBool
+  value: true
+  mirror: always
+  rust: true
+
+# Block YouTube ad and telemetry endpoints in Rust Shields while keeping 4K/8K
+# video streams and player APIs fast and uninterrupted.
+- name: privacy.rust-shields.block-youtube-ads
+  type: RelaxedAtomicBool
+  value: true
+  mirror: always
+  rust: true
+
+# Strip tracking query parameters (utm_*, fbclid, gclid, si, etc.) in Rust Shields.
+- name: privacy.rust-shields.strip-query-params
+  type: RelaxedAtomicBool
+  value: true
+  mirror: always
+  rust: true
 
 # The list which contains query parameters that are needed to be stripped from
 # URIs. The query parameters are separated by a space.

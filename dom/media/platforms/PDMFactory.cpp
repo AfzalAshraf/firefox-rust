@@ -17,6 +17,7 @@
 #include "MediaChangeMonitor.h"
 #include "MediaInfo.h"
 #include "PDMFactorySupport.h"
+#include "RustZeroCopyDecoderModule.h"
 #include "VPXDecoder.h"
 #include "VideoUtils.h"
 #include "mozilla/ClearOnShutdown.h"
@@ -627,6 +628,9 @@ void PDMFactory::CreatePDMs() {
 }
 
 void PDMFactory::CreateGpuPDMs() {
+  if (StaticPrefs::media_rust_zero_copy_vdec_enabled()) {
+    StartupPDM(RustZeroCopyDecoderModule::Create());
+  }
 #ifdef XP_WIN
   if (StaticPrefs::media_ffvpx_hw_enabled()) {
     StartupPDM(FFVPXRuntimeLinker::CreateDecoder());
@@ -662,6 +666,9 @@ static DecoderDoctorDiagnostics::Flags GetFailureFlagBasedOnFFmpegStatus(
 #endif
 
 void PDMFactory::CreateRddPDMs() {
+  if (StaticPrefs::media_rust_zero_copy_vdec_enabled()) {
+    StartupPDM(RustZeroCopyDecoderModule::Create());
+  }
 #ifdef XP_WIN
   if (StaticPrefs::media_wmf_enabled() &&
       StaticPrefs::media_rdd_wmf_enabled()) {
@@ -839,6 +846,9 @@ void PDMFactory::CreateContentPDMs() {
 }
 
 void PDMFactory::CreateDefaultPDMs() {
+  if (StaticPrefs::media_rust_zero_copy_vdec_enabled()) {
+    StartupPDM(RustZeroCopyDecoderModule::Create());
+  }
 #ifdef XP_WIN
   if (StaticPrefs::media_wmf_enabled()) {
     if (!StartupPDM(WMFDecoderModule::Create())) {

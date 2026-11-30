@@ -1,0 +1,13 @@
+[package]
+name = "rust_shields"
+version = "0.1.0"
+edition = "2021"
+license = "MPL-2.0"
+publish = false
+
+[dependencies]
+aho-corasick = "1.1"
+log = "0.4"
+memchr = "2.7"
+parking_lot = "0.12"
+static_prefs = { path = "../../modules/libpref/init/static_prefs" }

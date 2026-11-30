@@ -82,6 +82,8 @@ DIRS += [
 if CONFIG["COMPILE_ENVIRONMENT"]:
     DIRS += [
         "/media/libyuv",
+        "/media/zero_copy_vdec",
+        "/netwerk/rust_shields",
     ]
 
 DIRS += [

@@ -1,0 +1,36 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+EXPORTS += [
+    "RustZeroCopyDecoderModule.h",
+    "RustZeroCopyMediaDataDecoder.h",
+]
+
+UNIFIED_SOURCES += [
+    "RustZeroCopyDecoderModule.cpp",
+    "RustZeroCopyMediaDataDecoder.cpp",
+]
+
+LOCAL_INCLUDES += [
+    "..",
+    "../agnostic",
+    "/gfx/2d",
+    "/gfx/layers",
+]
+
+if CONFIG["MOZ_WIDGET_TOOLKIT"] == "gtk":
+    CXXFLAGS += CONFIG["MOZ_GTK3_CFLAGS"]
+    CXXFLAGS += CONFIG["MOZ_GBM_CFLAGS"]
+    if not CONFIG["MOZ_SYSTEM_GBM"]:
+        LOCAL_INCLUDES += ["/third_party/gbm/gbm/"]
+    CXXFLAGS += CONFIG["MOZ_LIBDRM_CFLAGS"]
+    if not CONFIG["MOZ_SYSTEM_LIBDRM"]:
+        LOCAL_INCLUDES += [
+            "/third_party/drm/drm/include",
+            "/third_party/drm/drm/include/libdrm",
+        ]
+
+include("/ipc/chromium/chromium-config.mozbuild")
+
+FINAL_LIBRARY = "xul"

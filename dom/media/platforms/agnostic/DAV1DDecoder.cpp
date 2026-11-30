@@ -47,7 +47,9 @@ static int GetDecodingThreadCount(uint32_t aCodedHeight) {
    * https://searchfox.org/mozilla-central/rev/2f5ed7b7244172d46f538051250b14fb4d8f1a5f/third_party/dav1d/src/decode.c#2940
    */
   int tileThreads = 2, frameThreads = 2;
-  if (aCodedHeight >= 2160) {
+  if (aCodedHeight >= 4320) {
+    tileThreads = 64;
+  } else if (aCodedHeight >= 2160) {
     tileThreads = 32;
   } else if (aCodedHeight >= 1080) {
     tileThreads = 8;
@@ -83,14 +85,19 @@ RefPtr<MediaDataDecoder::InitPromise> DAV1DDecoder::Init() {
   if (mLowLatency) {
     settings.max_frame_delay = 1;
   }
+  const int32_t width = std::max(mInfo.mDisplay.width, mInfo.mImage.width);
   size_t decoder_threads = 2;
-  if (mInfo.mDisplay.width >= 2048) {
+  if (width >= 4096) {
+    decoder_threads = 16;
+  } else if (width >= 2048) {
     decoder_threads = 8;
-  } else if (mInfo.mDisplay.width >= 1024) {
+  } else if (width >= 1024) {
     decoder_threads = 4;
   }
   if (StaticPrefs::media_av1_new_thread_count_strategy()) {
-    decoder_threads = GetDecodingThreadCount(mInfo.mImage.Height());
+    const uint32_t codedHeight = static_cast<uint32_t>(
+        std::max(mInfo.mImage.height, mInfo.mDisplay.height));
+    decoder_threads = GetDecodingThreadCount(codedHeight);
   }
   // Still need to consider the amount of physical cores in order to achieve
   // best performance.

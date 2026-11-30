@@ -4,6 +4,8 @@
 
 #include "TextureD3D11.h"
 
+#include <utility>
+
 #include "CompositorD3D11.h"
 #include "DXVA2Manager.h"
 #include "Effects.h"
@@ -299,21 +301,27 @@ D3D11TextureData::D3D11TextureData(
     RefPtr<gfx::FileHandleWrapper> aSharedHandle, gfx::IntSize aSize,
     gfx::SurfaceFormat aFormat,
     const Maybe<CompositeProcessFencesHolderId> aFencesHolderId,
-    const RefPtr<FenceD3D11> aWriteFence, TextureAllocationFlags aFlags)
+    const RefPtr<FenceD3D11> aWriteFence, TextureAllocationFlags aFlags,
+    std::function<void()> aDeallocCallback)
     : mSize(aSize),
       mFormat(aFormat),
-      mHasKeyedMutex(HasKeyedMutex(aTexture)),
+      mHasKeyedMutex(aTexture ? HasKeyedMutex(aTexture) : false),
       mFencesHolderId(aFencesHolderId),
       mWriteFence(aWriteFence),
       mNeedsClear(aFlags & ALLOC_CLEAR_BUFFER),
+      mDevice(aDevice),
       mTexture(aTexture),
       mSharedHandle(std::move(aSharedHandle)),
       mArrayIndex(aArrayIndex),
-      mAllocationFlags(aFlags) {
-  MOZ_ASSERT(aTexture);
+      mAllocationFlags(aFlags),
+      mDeallocCallback(std::move(aDeallocCallback)) {
+  MOZ_ASSERT(aTexture || mSharedHandle);
 }
 
 D3D11TextureData::~D3D11TextureData() {
+  if (mDeallocCallback) {
+    std::exchange(mDeallocCallback, nullptr)();
+  }
   if (mGpuProcessTextureId.isSome()) {
     auto* textureMap = GpuProcessD3D11TextureMap::Get();
     if (textureMap) {
@@ -342,7 +350,7 @@ bool D3D11TextureData::Lock(OpenMode aMode) {
     FenceD3D11::WaitD3D11Fences(fences, mDevice);
   }
 
-  if (mHasKeyedMutex && !LockD3DTexture(mTexture.get())) {
+  if (mHasKeyedMutex && mTexture && !LockD3DTexture(mTexture.get())) {
     return false;
   }
 
@@ -356,7 +364,7 @@ void D3D11TextureData::Unlock() {
     auto* fencesHolderMap = CompositeProcessFencesHolderMap::Get();
     fencesHolderMap->SetWriteFence(mFencesHolderId.ref(), mWriteFence);
   }
-  if (mHasKeyedMutex) {
+  if (mHasKeyedMutex && mTexture) {
     UnlockD3DTexture(mTexture.get());
   }
 }
@@ -369,7 +377,7 @@ void D3D11TextureData::FillInfo(TextureData::Info& aInfo) const {
 }
 
 void D3D11TextureData::SyncWithObject(RefPtr<SyncObjectClient> aSyncObject) {
-  if (!aSyncObject || mHasKeyedMutex) {
+  if (!aSyncObject || mHasKeyedMutex || !mTexture) {
     // When we have per texture synchronization we sync using the keyed mutex.
     return;
   }
@@ -404,7 +412,8 @@ already_AddRefed<TextureClient> D3D11TextureData::CreateTextureClient(
     gfx::ColorRange aColorRange, gfx::TransferFunction aTransferFunction,
     const Maybe<gfx::HDRMetadata>& aHDRMetadata,
     KnowsCompositor* aKnowsCompositor, ZeroCopyUsageInfo* aUsageInfo,
-    const RefPtr<FenceD3D11> aWriteFence) {
+    const RefPtr<FenceD3D11> aWriteFence,
+    std::function<void()> aDeallocCallback) {
   MOZ_ASSERT(aTexture);
 
   RefPtr<ID3D11Device> device;
@@ -419,7 +428,8 @@ already_AddRefed<TextureClient> D3D11TextureData::CreateTextureClient(
 
   D3D11TextureData* data = new D3D11TextureData(
       device, aTexture, aIndex, nullptr, aSize, aFormat, fencesHolderId,
-      aWriteFence, TextureAllocationFlags::ALLOC_MANUAL_SYNCHRONIZATION);
+      aWriteFence, TextureAllocationFlags::ALLOC_MANUAL_SYNCHRONIZATION,
+      std::move(aDeallocCallback));
   data->mColorSpace = aColorSpace;
   data->SetColorRange(aColorRange);
   data->SetTransferFunction(aTransferFunction);
@@ -439,6 +449,54 @@ already_AddRefed<TextureClient> D3D11TextureData::CreateTextureClient(
     gfxCriticalNoteOnce << "GpuProcessD3D11TextureMap does not exist";
   }
 
+  return textureClient.forget();
+}
+
+/* static */
+already_AddRefed<TextureClient> D3D11TextureData::CreateFromSharedHandle(
+    ID3D11Texture2D* aTexture, RefPtr<gfx::FileHandleWrapper> aSharedHandle,
+    gfx::IntSize aSize, gfx::SurfaceFormat aFormat,
+    gfx::ColorSpace2 aColorSpace, gfx::ColorRange aColorRange,
+    gfx::TransferFunction aTransferFunction,
+    const Maybe<gfx::HDRMetadata>& aHDRMetadata,
+    KnowsCompositor* aKnowsCompositor, std::function<void()> aDeallocCallback) {
+  MOZ_ASSERT(aSharedHandle);
+  MOZ_ASSERT(aKnowsCompositor);
+  if (!aSharedHandle || !aKnowsCompositor) {
+    return nullptr;
+  }
+
+  RefPtr<ID3D11Device> device;
+  if (aTexture) {
+    aTexture->GetDevice(getter_AddRefs(device));
+  }
+
+  D3D11TextureData* data = new D3D11TextureData(
+      device, aTexture, 0, aSharedHandle, aSize, aFormat, Nothing(), nullptr,
+      TextureAllocationFlags::ALLOC_MANUAL_SYNCHRONIZATION,
+      std::move(aDeallocCallback));
+  data->mColorSpace = aColorSpace;
+  data->SetColorRange(aColorRange);
+  data->SetTransferFunction(aTransferFunction);
+  data->SetHDRMetadata(aHDRMetadata);
+
+  auto* dm = gfx::DeviceManagerDx::Get();
+  if (aTexture && XRE_IsGPUProcess() && dm &&
+      device == dm->GetCompositorDevice()) {
+    const auto textureId = GpuProcessD3D11TextureMap::GetNextTextureId();
+    data->SetGpuProcessTextureId(textureId);
+    auto* textureMap = GpuProcessD3D11TextureMap::Get();
+    if (textureMap) {
+      textureMap->Register(textureId, aTexture, 0, aSize, nullptr,
+                           aSharedHandle);
+    } else {
+      gfxCriticalNoteOnce << "GpuProcessD3D11TextureMap does not exist";
+    }
+  }
+
+  RefPtr<TextureClient> textureClient = MakeAndAddRef<TextureClient>(
+      data, TextureFlags::NO_FLAGS,
+      aKnowsCompositor->GetTextureForwarder().get());
   return textureClient.forget();
 }
 
@@ -673,6 +731,9 @@ D3D11TextureData* D3D11TextureData::Create(IntSize aSize, SurfaceFormat aFormat,
 
 void D3D11TextureData::Deallocate(LayersIPCChannel* aAllocator) {
   mTexture = nullptr;
+  if (mDeallocCallback) {
+    std::exchange(mDeallocCallback, nullptr)();
+  }
 }
 
 TextureData* D3D11TextureData::CreateSimilar(

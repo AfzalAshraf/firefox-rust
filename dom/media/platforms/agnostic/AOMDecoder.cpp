@@ -61,10 +61,13 @@ static MediaResult InitContext(AOMDecoder& aAOMDecoder, aom_codec_ctx_t* aCtx,
                        RESULT_DETAIL("Couldn't get AV1 decoder interface."));
   }
 
+  const int32_t width = std::max(aInfo.mDisplay.width, aInfo.mImage.width);
   size_t decode_threads = 2;
-  if (aInfo.mDisplay.width >= 2048) {
+  if (width >= 4096) {
+    decode_threads = 16;
+  } else if (width >= 2048) {
     decode_threads = 8;
-  } else if (aInfo.mDisplay.width >= 1024) {
+  } else if (width >= 1024) {
     decode_threads = 4;
   }
   decode_threads = std::min(decode_threads, GetNumberOfProcessors());

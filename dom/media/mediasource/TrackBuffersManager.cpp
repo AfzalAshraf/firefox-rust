@@ -94,7 +94,13 @@ TrackBuffersManager::TrackBuffersManager(MediaSourceDecoder* aParentDecoder,
           false /* strict */)),
       mAbstractMainThread(aParentDecoder->AbstractMainThread()),
       mVideoEvictionThreshold(Preferences::GetUint(
-          "media.mediasource.eviction_threshold.video", 150 * 1024 * 1024)),
+          "media.mediasource.eviction_threshold.video",
+#if defined(HAVE_64BIT_BUILD) && !defined(ANDROID)
+          512u * 1024u * 1024u
+#else
+          150u * 1024u * 1024u
+#endif
+          )),
       mAudioEvictionThreshold(Preferences::GetUint(
           "media.mediasource.eviction_threshold.audio", 20 * 1024 * 1024)),
       mEvictionBufferWatermarkRatio(0.9),

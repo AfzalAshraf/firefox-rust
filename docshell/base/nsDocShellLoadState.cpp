@@ -34,8 +34,10 @@
 #include "mozilla/dom/ServiceWorkerUtils.h"
 #include "mozilla/dom/nsHTTPSOnlyUtils.h"
 #include "mozilla/net/DocumentLoadListener.h"
+#include "mozilla/net/rust_shields_ffi.h"
 #include "mozilla/StaticPrefs_browser.h"
 #include "mozilla/StaticPrefs_fission.h"
+#include "mozilla/StaticPrefs_privacy.h"
 #include "mozilla/glean/AntitrackingMetrics.h"
 
 #include "mozilla/OriginAttributes.h"
@@ -1067,6 +1069,35 @@ void nsDocShellLoadState::MaybeStripTrackerQueryStrings(
         numStripped);
   }
 
+  auto stripWithRustShields = [](nsIURI* aInput) -> nsCOMPtr<nsIURI> {
+    if (!aInput || !StaticPrefs::privacy_rust_shields_enabled() ||
+        !StaticPrefs::privacy_rust_shields_strip_query_params()) {
+      return nullptr;
+    }
+    nsAutoCString spec;
+    if (NS_FAILED(aInput->GetSpec(spec)) || spec.IsEmpty()) {
+      return nullptr;
+    }
+    uint32_t strippedCount = 0;
+    char* strippedStr = net::shields_ffi::rust_shields_strip_query_params(
+        reinterpret_cast<const uint8_t*>(spec.get()), spec.Length(),
+        &strippedCount);
+    if (!strippedStr) {
+      return nullptr;
+    }
+    nsCOMPtr<nsIURI> out;
+    (void)NS_NewURI(getter_AddRefs(out), nsDependentCString(strippedStr));
+    net::shields_ffi::rust_shields_free_string(strippedStr);
+    return out;
+  };
+
+  if (nsCOMPtr<nsIURI> rustStripped = stripWithRustShields(URI())) {
+    if (!mUnstrippedURI) {
+      mUnstrippedURI = URI();
+    }
+    SetURI(rustStripped);
+  }
+
 #ifdef DEBUG
   // Make sure that unstripped URI is the same as URI() but only the query
   // string could be different.
@@ -1074,6 +1105,10 @@ void nsDocShellLoadState::MaybeStripTrackerQueryStrings(
     nsCOMPtr<nsIURI> uri;
     (void)queryStripper->Strip(mUnstrippedURI, aContext->UsePrivateBrowsing(),
                                getter_AddRefs(uri), &numStripped);
+    nsCOMPtr<nsIURI> checkBase = uri ? uri : mUnstrippedURI;
+    if (nsCOMPtr<nsIURI> rustCheck = stripWithRustShields(checkBase)) {
+      uri = rustCheck;
+    }
     bool equals = false;
     (void)URI()->Equals(uri, &equals);
     MOZ_ASSERT(equals);

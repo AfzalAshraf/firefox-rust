@@ -3087,6 +3087,7 @@ dependencies = [
  "rure",
  "rusqlite 0.37.0",
  "rust_minidump_writer_linux",
+ "rust_shields",
  "shell_windows",
  "signature_cache",
  "sitecategories",
@@ -3112,6 +3113,7 @@ dependencies = [
  "wpf-gpu-raster",
  "xdg_alerts",
  "xpcom",
+ "zero_copy_vdec",
  "zlib-rs",
 ]
 
@@ -7223,6 +7225,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "rust_shields"
+version = "0.1.0"
+dependencies = [
+ "aho-corasick",
+ "log",
+ "memchr",
+ "parking_lot",
+ "static_prefs",
+]
+
+[[package]]
 name = "rustc-demangle"
 version = "0.1.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9932,6 +9945,20 @@ dependencies = [
  "libc",
  "once_cell",
  "winapi",
+]
+
+[[package]]
+name = "zero_copy_vdec"
+version = "0.1.0"
+dependencies = [
+ "crossbeam-channel",
+ "libc",
+ "log",
+ "parking_lot",
+ "static_prefs",
+ "thiserror 2.0.12",
+ "windows",
+ "windows-core",
 ]
 
 [[package]]

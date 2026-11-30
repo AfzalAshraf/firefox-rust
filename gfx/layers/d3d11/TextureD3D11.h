@@ -8,6 +8,7 @@
 #include <d3d11.h>
 #include <d3d11_1.h>
 
+#include <functional>
 #include <vector>
 
 #include "d3d9.h"
@@ -70,7 +71,17 @@ class D3D11TextureData final : public TextureData {
       gfx::ColorRange aColorRange, gfx::TransferFunction aTransferFunction,
       const Maybe<gfx::HDRMetadata>& aHDRMetadata,
       KnowsCompositor* aKnowsCompositor, ZeroCopyUsageInfo* aUsageInfo,
-      const RefPtr<FenceD3D11> aWriteFence);
+      const RefPtr<FenceD3D11> aWriteFence,
+      std::function<void()> aDeallocCallback = nullptr);
+
+  static already_AddRefed<TextureClient> CreateFromSharedHandle(
+      ID3D11Texture2D* aTexture, RefPtr<gfx::FileHandleWrapper> aSharedHandle,
+      gfx::IntSize aSize, gfx::SurfaceFormat aFormat,
+      gfx::ColorSpace2 aColorSpace, gfx::ColorRange aColorRange,
+      gfx::TransferFunction aTransferFunction,
+      const Maybe<gfx::HDRMetadata>& aHDRMetadata,
+      KnowsCompositor* aKnowsCompositor,
+      std::function<void()> aDeallocCallback = nullptr);
 
   virtual ~D3D11TextureData();
 
@@ -142,7 +153,8 @@ class D3D11TextureData final : public TextureData {
                    gfx::IntSize aSize, gfx::SurfaceFormat aFormat,
                    const Maybe<CompositeProcessFencesHolderId> aFencesHolderId,
                    const RefPtr<FenceD3D11> aWriteFence,
-                   TextureAllocationFlags aFlags);
+                   TextureAllocationFlags aFlags,
+                   std::function<void()> aDeallocCallback = nullptr);
 
   friend class gl::GLBlitHelper;
   bool SerializeSpecific(SurfaceDescriptorD3D10* aOutDesc);
@@ -173,6 +185,7 @@ class D3D11TextureData final : public TextureData {
   Maybe<GpuProcessTextureId> mGpuProcessTextureId;
   uint32_t mArrayIndex = 0;
   const TextureAllocationFlags mAllocationFlags;
+  std::function<void()> mDeallocCallback;
 };
 
 class DXGIYCbCrTextureData : public TextureData {
