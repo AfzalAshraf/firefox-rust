@@ -1068,7 +1068,7 @@ nsresult MediaFormatReader::Init() {
   MOZ_ASSERT(NS_IsMainThread(), "Must be on main thread.");
 
   mAudio.mTaskQueue =
-      TaskQueue::Create(GetMediaThreadPool(MediaThreadType::PLATFORM_DECODER),
+      TaskQueue::Create(GetMediaThreadPool(MediaThreadType::AUDIO_DECODER),
                         "MFR::mAudio::mTaskQueue");
 
   mVideo.mTaskQueue =

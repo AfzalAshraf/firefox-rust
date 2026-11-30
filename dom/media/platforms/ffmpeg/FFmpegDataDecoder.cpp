@@ -45,7 +45,8 @@ FFmpegDataDecoder<LIBAV_VER>::FFmpegDataDecoder(const FFmpegLibWrapper* aLib,
       mCodecID(aCodecID),
       mVideoCodec(IsVideoCodec(aCodecID)),
       mTaskQueue(TaskQueue::Create(
-          GetMediaThreadPool(MediaThreadType::PLATFORM_DECODER),
+          GetMediaThreadPool(mVideoCodec ? MediaThreadType::PLATFORM_DECODER
+                                         : MediaThreadType::AUDIO_DECODER),
           "FFmpegDataDecoder")),
       mLastInputDts(media::TimeUnit::FromNegativeInfinity()) {
   MOZ_ASSERT(aLib);

@@ -4,6 +4,8 @@
 
 #include "VideoUtils.h"
 #include "gtest/gtest.h"
+#include "mozilla/SharedThreadPool.h"
+#include "mozilla/StaticPrefs_media.h"
 #include "nsMimeTypes.h"
 #include "nsString.h"
 
@@ -144,4 +146,19 @@ TEST(StringListRange, StringListContains)
         << "trying to find \"" << itemToSearch.get() << "\" in \"" << list.get()
         << "\" (processing empties)";
   }
+}
+
+TEST(VideoUtils, AudioDecoderThreadPoolIsolatedAndRingBufferThreshold)
+{
+  RefPtr<SharedThreadPool> audioPool =
+      GetMediaThreadPool(MediaThreadType::AUDIO_DECODER);
+  RefPtr<SharedThreadPool> videoPool =
+      GetMediaThreadPool(MediaThreadType::PLATFORM_DECODER);
+  ASSERT_TRUE(audioPool);
+  ASSERT_TRUE(videoPool);
+  EXPECT_NE(audioPool.get(), videoPool.get());
+
+#if !defined(ANDROID)
+  EXPECT_GE(StaticPrefs::media_audio_audiosink_threshold_ms(), 1000.0f);
+#endif
 }

@@ -6,6 +6,7 @@
 
 #include <stdint.h>
 
+#include <algorithm>
 #include <memory>
 
 #include "CubebUtils.h"
@@ -274,9 +275,14 @@ bool IsValidVideoDisplaySize(const gfx::IntSize& aDisplay) {
 
 already_AddRefed<SharedThreadPool> GetMediaThreadPool(MediaThreadType aType) {
   RefPtr<SharedThreadPool> pool;
+  const uint32_t decoderThreads = std::clamp<uint32_t>(
+      static_cast<uint32_t>(GetNumberOfProcessors()), 4u, 8u);
   switch (aType) {
     case MediaThreadType::PLATFORM_DECODER:
-      pool = SharedThreadPool::Get("MediaPDecoder", 4);
+      pool = SharedThreadPool::Get("MediaPDecoder", decoderThreads);
+      break;
+    case MediaThreadType::AUDIO_DECODER:
+      pool = SharedThreadPool::Get("MediaAudioDec", 2);
       break;
     case MediaThreadType::WEBRTC_CALL_THREAD:
       pool = SharedThreadPool::Get("WebrtcCallThread", 1);
@@ -285,7 +291,7 @@ already_AddRefed<SharedThreadPool> GetMediaThreadPool(MediaThreadType aType) {
       pool = SharedThreadPool::Get("WebrtcWorker", 4);
       break;
     case MediaThreadType::MDSM:
-      pool = SharedThreadPool::Get("MediaDecoderStateMachine", 1);
+      pool = SharedThreadPool::Get("MediaDecoderStateMachine", 2);
       break;
     case MediaThreadType::PLATFORM_ENCODER:
       pool = SharedThreadPool::Get("MediaPEncoder", 4);
@@ -293,12 +299,13 @@ already_AddRefed<SharedThreadPool> GetMediaThreadPool(MediaThreadType aType) {
     default:
       MOZ_FALLTHROUGH_ASSERT("Unexpected MediaThreadType");
     case MediaThreadType::SUPERVISOR:
-      pool = SharedThreadPool::Get("MediaSupervisor", 4);
+      pool = SharedThreadPool::Get("MediaSupervisor", decoderThreads);
       break;
   }
 
   // Ensure a larger stack for platform decoder threads
-  bool needsLargerStacks = aType == MediaThreadType::PLATFORM_DECODER;
+  bool needsLargerStacks = aType == MediaThreadType::PLATFORM_DECODER ||
+                           aType == MediaThreadType::AUDIO_DECODER;
 // On Windows, platform encoder threads require larger stacks as well for
 // libaom.
 #ifdef XP_WIN

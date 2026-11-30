@@ -68,7 +68,9 @@ static nsresult InitContext(vpx_codec_ctx_t* aCtx, const VideoInfo& aInfo,
       decode_threads = 4;
     }
   }
-  decode_threads = std::min(decode_threads, PR_GetNumberOfProcessors());
+  const int procs = PR_GetNumberOfProcessors();
+  const int max_threads = procs > 4 ? procs - 1 : std::max(procs, 1);
+  decode_threads = std::min(decode_threads, max_threads);
 
   vpx_codec_dec_cfg_t config;
   config.threads = aLowLatency ? 1 : decode_threads;

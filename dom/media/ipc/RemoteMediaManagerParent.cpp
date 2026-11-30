@@ -228,9 +228,13 @@ RemoteMediaManagerParent::AllocPRemoteDecoderParent(
     const CreateDecoderParams::OptionSet& aOptions,
     const Maybe<uint64_t>& aMediaEngineId, const Maybe<TrackingId>& aTrackingId,
     PRemoteCDMParent* aCDM) {
-  RefPtr<TaskQueue> decodeTaskQueue =
-      TaskQueue::Create(GetMediaThreadPool(MediaThreadType::PLATFORM_DECODER),
-                        "RemoteVideoDecoderParent::mDecodeTaskQueue");
+  const bool isAudio =
+      aRemoteDecoderInfo.type() == RemoteDecoderInfoIPDL::TAudioInfo;
+  RefPtr<TaskQueue> decodeTaskQueue = TaskQueue::Create(
+      GetMediaThreadPool(isAudio ? MediaThreadType::AUDIO_DECODER
+                                 : MediaThreadType::PLATFORM_DECODER),
+      isAudio ? "RemoteAudioDecoderParent::mDecodeTaskQueue"
+              : "RemoteVideoDecoderParent::mDecodeTaskQueue");
 
   auto* cdm = static_cast<RemoteCDMParent*>(aCDM);
 

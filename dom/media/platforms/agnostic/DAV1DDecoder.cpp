@@ -4,6 +4,8 @@
 
 #include "DAV1DDecoder.h"
 
+#include <algorithm>
+
 #include "ImageContainer.h"
 #include "PerformanceRecorder.h"
 #include "VideoUtils.h"
@@ -100,9 +102,12 @@ RefPtr<MediaDataDecoder::InitPromise> DAV1DDecoder::Init() {
     decoder_threads = GetDecodingThreadCount(codedHeight);
   }
   // Still need to consider the amount of physical cores in order to achieve
-  // best performance.
+  // best performance, while leaving one logical core uncontended on 5+ core
+  // systems so audio/compositor/MDSM threads do not starve during 4K/8K decode.
+  const size_t procs = GetNumberOfProcessors();
+  const size_t max_threads = procs > 4 ? procs - 1 : procs;
   settings.n_threads =
-      static_cast<int>(std::min(decoder_threads, GetNumberOfProcessors()));
+      static_cast<int>(std::min(decoder_threads, max_threads));
   if (int32_t count = StaticPrefs::media_av1_force_thread_count(); count > 0) {
     settings.n_threads = count;
   }

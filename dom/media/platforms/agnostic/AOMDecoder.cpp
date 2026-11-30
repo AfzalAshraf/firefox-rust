@@ -70,7 +70,9 @@ static MediaResult InitContext(AOMDecoder& aAOMDecoder, aom_codec_ctx_t* aCtx,
   } else if (width >= 1024) {
     decode_threads = 4;
   }
-  decode_threads = std::min(decode_threads, GetNumberOfProcessors());
+  const size_t procs = GetNumberOfProcessors();
+  const size_t max_threads = procs > 4 ? procs - 1 : procs;
+  decode_threads = std::min(decode_threads, max_threads);
 
   aom_codec_dec_cfg_t config;
   PodZero(&config);

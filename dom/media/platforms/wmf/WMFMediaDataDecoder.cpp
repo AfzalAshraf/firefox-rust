@@ -18,7 +18,10 @@ namespace mozilla {
 
 WMFMediaDataDecoder::WMFMediaDataDecoder(MFTManager* aMFTManager)
     : mTaskQueue(TaskQueue::Create(
-          GetMediaThreadPool(MediaThreadType::PLATFORM_DECODER),
+          GetMediaThreadPool(aMFTManager && aMFTManager->GetType() ==
+                                                TrackInfo::kAudioTrack
+                                 ? MediaThreadType::AUDIO_DECODER
+                                 : MediaThreadType::PLATFORM_DECODER),
           "WMFMediaDataDecoder")),
       mMFTManager(aMFTManager) {}
 

@@ -3606,8 +3606,16 @@ bool MediaDecoderStateMachine::IsVideoDataEnoughComparedWithAudio() const {
   // video decoding will be much slower than audio. So for 4K+ video, we want to
   // consider audio decoding speed as well in order to reduce frame drops. This
   // check tries to keep the decoded video buffered as much as audio.
+  // Above 4K (e.g. 8K SW decode), matching the full 2s audio queue would hold
+  // 60-120 raw 8K frames (~3-6 GB) and pin 100% CPU decoding ahead, starving
+  // audio and MDSM; cap the duration comparison at 250ms above 4K.
   if (HasAudio() && Info().mVideo.mImage.width >= 3840 &&
       Info().mVideo.mImage.height >= 2160) {
+    if (Info().mVideo.mImage.width > 4096 ||
+        Info().mVideo.mImage.height > 2160) {
+      return VideoQueue().Duration() >=
+             std::min<int64_t>(AudioQueue().Duration(), 250000);
+    }
     return VideoQueue().Duration() >= AudioQueue().Duration();
   }
   // For non-4k video, the video decoding is usually really fast so we won't

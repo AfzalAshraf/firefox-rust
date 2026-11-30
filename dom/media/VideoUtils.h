@@ -189,7 +189,8 @@ class AutoSetOnScopeExit {
 enum class MediaThreadType {
   SUPERVISOR,  // MediaFormatReader, RemoteDecoderManager, MediaDecodeTask and
                // others
-  PLATFORM_DECODER,  // MediaDataDecoder
+  PLATFORM_DECODER,  // Video MediaDataDecoder & DemuxerProxy
+  AUDIO_DECODER,     // Audio MediaDataDecoder & audio decode pipeline
   PLATFORM_ENCODER,  // MediaDataEncoder
   WEBRTC_CALL_THREAD,
   WEBRTC_WORKER,
