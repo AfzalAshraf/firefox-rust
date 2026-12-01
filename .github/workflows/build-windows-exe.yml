@@ -89,10 +89,18 @@ jobs:
           if ($buildType -eq "release") {
             @"
           ac_add_options --enable-release
+          ac_add_options --enable-strip
+          ac_add_options --disable-debug-symbols
+          ac_add_options --disable-tests
+          ac_add_options --disable-crashreporter
+          ac_add_options --disable-updater
           mk_add_options MOZ_OBJDIR=obj-win64
           "@ | Out-File -Encoding ascii -FilePath mozconfig-ci
           } else {
             @"
+          ac_add_options --disable-tests
+          ac_add_options --disable-crashreporter
+          ac_add_options --disable-updater
           mk_add_options MOZ_OBJDIR=obj-win64
           "@ | Out-File -Encoding ascii -FilePath mozconfig-ci
           }
@@ -101,7 +109,7 @@ jobs:
 
       - name: Bootstrap
         run: |
-          .\mach.ps1 bootstrap --application-choice "Firefox for Desktop" --no-system-changes
+          .\mach.ps1 bootstrap --application-choice browser --no-system-changes
         shell: powershell
 
       - name: Build
