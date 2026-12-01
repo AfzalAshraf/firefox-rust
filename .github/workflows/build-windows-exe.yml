@@ -1,0 +1,150 @@
+# Build Windows EXE for Firefox with Rust zero-copy 8K decoder + Rust Shields
+#
+# Triggers:
+#   - Manual run from GitHub Actions tab (workflow_dispatch)
+#   - Push to arena/78496500-firefox branch
+#   - Tag push v* (creates a GitHub Release with the EXE attached)
+#
+# Outputs (uploaded as Actions artifacts + Release assets on tags):
+#   - *.installer.exe  (Firefox installer)
+#   - *.zip            (portable zip with firefox.exe + runtime)
+#   - firefox.exe      (standalone exe from dist/bin, needs DLLs alongside)
+#
+# How to download:
+#   1. Go to https://github.com/AfzalAshraf/firefox-rust/actions
+#   2. Click the latest "Build Windows EXE" run
+#   3. Scroll to "Artifacts" at the bottom -> download "firefox-windows-exe"
+#   Or, for tagged releases: https://github.com/AfzalAshraf/firefox-rust/releases
+
+name: Build Windows EXE
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: 'Build type (release = optimized, debug = faster to build)'
+        required: true
+        default: 'release'
+        type: choice
+        options:
+          - release
+          - debug
+  push:
+    branches:
+      - arena/78496500-firefox
+    tags:
+      - 'v*'
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Build Windows EXE
+    runs-on: windows-latest
+    timeout-minutes: 360
+    env:
+      MOZILLABUILD: 'C:\mozilla-build'
+      MACH_PS1_USE_MOZILLABUILD: '1'
+      MOZBUILD_STATE_PATH: 'C:\mozbuild-state'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          lfs: false
+
+      - name: Enable long paths
+        run: git config --global core.longpaths true
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Free disk space
+        run: |
+          # Firefox build needs ~50GB; remove pre-installed Android SDK etc.
+          Remove-Item -Recurse -Force "C:\Android" -ErrorAction SilentlyContinue
+          Remove-Item -Recurse -Force "$env:ANDROID_HOME" -ErrorAction SilentlyContinue
+          Remove-Item -Recurse -Force "$env:ANDROID_SDK_ROOT" -ErrorAction SilentlyContinue
+          Get-PSDrive C | Select-Object Used,Free
+
+      - name: Install MozillaBuild
+        run: |
+          choco install mozillabuild -y --no-progress
+          if (-not (Test-Path "C:\mozilla-build\start-shell.bat")) {
+            Write-Error "MozillaBuild not found at C:\mozilla-build"
+            exit 1
+          }
+          Get-Content "C:\mozilla-build\VERSION"
+
+      - name: Create mozconfig
+        run: |
+          $buildType = "${{ inputs.build_type }}"
+          if ([string]::IsNullOrEmpty($buildType)) { $buildType = "release" }
+          if ($buildType -eq "release") {
+            @"
+          ac_add_options --enable-release
+          mk_add_options MOZ_OBJDIR=obj-win64
+          "@ | Out-File -Encoding ascii -FilePath mozconfig-ci
+          } else {
+            @"
+          mk_add_options MOZ_OBJDIR=obj-win64
+          "@ | Out-File -Encoding ascii -FilePath mozconfig-ci
+          }
+          Get-Content mozconfig-ci
+          echo "MOZCONFIG=$env:GITHUB_WORKSPACE\mozconfig-ci" >> $env:GITHUB_ENV
+
+      - name: Bootstrap
+        run: |
+          .\mach.ps1 bootstrap --application-choice "Firefox for Desktop" --no-system-changes
+        shell: powershell
+
+      - name: Build
+        run: |
+          .\mach.ps1 build
+        shell: powershell
+
+      - name: Package
+        run: |
+          .\mach.ps1 package
+        shell: powershell
+
+      - name: Find outputs
+        id: find
+        run: |
+          $installer = Get-ChildItem -Path "obj-win64\dist\*.installer.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          $zip = Get-ChildItem -Path "obj-win64\dist\*.zip" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          $exe = Get-ChildItem -Path "obj-win64\dist\bin\firefox.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($installer) { Write-Host "Installer: $($installer.FullName) ($([math]::Round($installer.Length/1MB)) MB)" }
+          if ($zip) { Write-Host "Zip: $($zip.FullName) ($([math]::Round($zip.Length/1MB)) MB)" }
+          if ($exe) { Write-Host "Exe: $($exe.FullName) ($([math]::Round($exe.Length/1MB)) MB)" }
+          if (-not $installer -and -not $zip -and -not $exe) {
+            Write-Error "No build outputs found in obj-win64\dist"
+            Get-ChildItem -Path "obj-win64\dist" -Recurse | Select-Object FullName | Format-Table -AutoSize
+            exit 1
+          }
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: firefox-windows-exe
+          path: |
+            obj-win64/dist/*.installer.exe
+            obj-win64/dist/*.zip
+            obj-win64/dist/bin/firefox.exe
+          retention-days: 90
+          if-no-files-found: error
+
+      - name: Create Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            obj-win64/dist/*.installer.exe
+            obj-win64/dist/*.zip
+          generate_release_notes: true
