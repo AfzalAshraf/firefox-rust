@@ -109,7 +109,8 @@ jobs:
 
       - name: Bootstrap
         run: |
-          .\mach.ps1 bootstrap --application-choice browser --no-system-changes
+          New-Item -ItemType Directory -Force -Path C:\mozbuild-state | Out-Null
+          .\mach.ps1 --no-interactive bootstrap --application-choice browser --no-system-changes --no-agentic-tools
         shell: powershell
 
       - name: Build
