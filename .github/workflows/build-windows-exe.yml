@@ -157,3 +157,32 @@ jobs:
             obj-win64/dist/*.installer.exe
             obj-win64/dist/*.zip
           generate_release_notes: true
+
+  test-on-linux-wine:
+    name: Verify Windows EXE (Wine + Xvfb)
+    needs: build-windows
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Windows EXE artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: firefox-windows-exe
+          path: dist
+
+      - name: Install Wine and Xvfb
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          sudo apt-get install -y wine64 wine32 xvfb unzip
+
+      - name: Run firefox.exe --version under Wine
+        run: |
+          ZIP_FILE=$(find dist -name "*.zip" | head -n 1)
+          if [ -n "$ZIP_FILE" ]; then
+            unzip -q "$ZIP_FILE" -d dist/extracted
+            EXE_PATH=$(find dist/extracted -name "firefox.exe" | head -n 1)
+          else
+            EXE_PATH=$(find dist -name "firefox.exe" | head -n 1)
+          fi
+          echo "Testing $EXE_PATH"
+          xvfb-run -a wine "$EXE_PATH" --version
