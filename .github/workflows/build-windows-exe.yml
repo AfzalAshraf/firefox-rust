@@ -110,18 +110,18 @@ jobs:
       - name: Bootstrap
         run: |
           New-Item -ItemType Directory -Force -Path C:\mozbuild-state | Out-Null
-          .\mach.ps1 --no-interactive bootstrap --application-choice browser --no-system-changes --no-agentic-tools
-        shell: powershell
+          C:\mozilla-build\python3\python3.exe mach --no-interactive bootstrap --application-choice=browser --no-system-changes --no-agentic-tools
+        shell: pwsh
 
       - name: Build
         run: |
-          .\mach.ps1 build
-        shell: powershell
+          C:\mozilla-build\python3\python3.exe mach build
+        shell: pwsh
 
       - name: Package
         run: |
-          .\mach.ps1 package
-        shell: powershell
+          C:\mozilla-build\python3\python3.exe mach package
+        shell: pwsh
 
       - name: Find outputs
         id: find
