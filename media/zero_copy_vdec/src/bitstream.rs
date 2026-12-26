@@ -592,6 +592,13 @@ impl Vp9Parser {
         Ok(results)
     }
 
+    pub fn parse_subframe<'a>(
+        &mut self,
+        data: &'a [u8],
+    ) -> Result<Vp9FrameAction<'a>, BitstreamError> {
+        self.parse_single_frame(data)
+    }
+
     fn parse_single_frame<'a>(
         &mut self,
         data: &'a [u8],
